@@ -246,13 +246,17 @@ async def logout(response: Response, session_token: Optional[str] = Cookie(None)
 # =============================================================================
 
 @api_router.post("/marketplace/items")
-async def create_item(item: MarketplaceItem, authorization: Optional[str] = Header(None)):
+async def create_item(item_request: MarketplaceItemRequest, authorization: Optional[str] = Header(None)):
     """Create a marketplace item"""
     user = await get_current_user(authorization)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
     
-    item.user_id = user.id
+    # Create full item with user_id
+    item = MarketplaceItem(
+        user_id=user.id,
+        **item_request.model_dump()
+    )
     item_dict = item.model_dump()
     await db.marketplace_items.insert_one(item_dict)
     
