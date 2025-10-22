@@ -84,6 +84,11 @@ class MarketplaceItem(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 # Outfit Feed Models
+class OutfitPostRequest(BaseModel):
+    caption: str
+    images: List[str]  # base64 images, max 3
+    tags: List[str] = []  # style tags for taste matching
+
 class OutfitPost(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     user_id: str
