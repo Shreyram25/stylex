@@ -463,7 +463,11 @@ async def suggest_outfit(authorization: Optional[str] = Header(None)):
     wardrobe_desc = "\n".join([f"- {item['name']} ({item['category']}, {item['color']})" for item in items])
     
     # Use Emergent LLM for suggestions
-    llm = LLM(api_key=EMERGENT_LLM_KEY, provider="openai", model="gpt-4o-mini")
+    llm_chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id="wardrobe_suggestion",
+        system_message="You are a fashion stylist helping users create trendy outfits from their wardrobe."
+    )
     
     prompt = f"""Based on this wardrobe, suggest a stylish outfit combination:
 
@@ -471,7 +475,10 @@ async def suggest_outfit(authorization: Optional[str] = Header(None)):
 
 Provide a brief, trendy outfit suggestion (2-3 sentences) that combines these items."""
     
-    response = llm.invoke(prompt)
+    from emergentintegrations.llm.chat import UserMessage
+    user_msg = UserMessage(text=prompt)
+    llm_chat.chat([user_msg])
+    response = llm_chat.messages[-1]["content"]
     
     return {
         "suggestion": response,
