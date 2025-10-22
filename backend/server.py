@@ -532,6 +532,8 @@ async def create_conversation(request: ConversationRequest, authorization: Optio
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
     
+    receiver_id = request.receiver_id
+    
     # Check if conversation exists
     existing = await db.conversations.find_one({
         "participants": {"$all": [user.id, receiver_id]}
