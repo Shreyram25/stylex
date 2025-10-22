@@ -362,13 +362,17 @@ async def purchase_item(item_id: str, authorization: Optional[str] = Header(None
 # =============================================================================
 
 @api_router.post("/feed/posts")
-async def create_outfit_post(post: OutfitPost, authorization: Optional[str] = Header(None)):
+async def create_outfit_post(post_request: OutfitPostRequest, authorization: Optional[str] = Header(None)):
     """Create an outfit post"""
     user = await get_current_user(authorization)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
     
-    post.user_id = user.id
+    # Create full post with user_id
+    post = OutfitPost(
+        user_id=user.id,
+        **post_request.model_dump()
+    )
     post_dict = post.model_dump()
     await db.outfit_posts.insert_one(post_dict)
     
