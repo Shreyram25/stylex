@@ -57,6 +57,16 @@ class UserSession(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 # Marketplace Models
+class MarketplaceItemRequest(BaseModel):
+    title: str
+    description: str
+    price: float
+    item_type: str  # buy, rent, swap
+    category: str  # tops, bottoms, shoes, accessories, etc.
+    size: str
+    condition: str  # new, like-new, good, fair
+    images: List[str]  # base64 images, max 3
+
 class MarketplaceItem(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     user_id: str
