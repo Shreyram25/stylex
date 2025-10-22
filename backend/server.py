@@ -522,8 +522,11 @@ Provide a brief, trendy outfit suggestion (2-3 sentences) that combines these it
 # Messaging Endpoints
 # =============================================================================
 
+class ConversationRequest(BaseModel):
+    receiver_id: str
+
 @api_router.post("/messages/conversations")
-async def create_conversation(receiver_id: str, authorization: Optional[str] = Header(None)):
+async def create_conversation(request: ConversationRequest, authorization: Optional[str] = Header(None)):
     """Create or get existing conversation"""
     user = await get_current_user(authorization)
     if not user:
