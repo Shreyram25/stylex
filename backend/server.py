@@ -633,16 +633,19 @@ async def get_profile(user_id: str):
         "posts_count": posts_count
     }
 
+class ProfileUpdateRequest(BaseModel):
+    bio: Optional[str] = None
+
 @api_router.put("/profile")
-async def update_profile(bio: Optional[str] = None, authorization: Optional[str] = Header(None)):
+async def update_profile(request: ProfileUpdateRequest, authorization: Optional[str] = Header(None)):
     """Update user profile"""
     user = await get_current_user(authorization)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
     
     update_data = {}
-    if bio is not None:
-        update_data["bio"] = bio
+    if request.bio is not None:
+        update_data["bio"] = request.bio
     
     await db.users.update_one(
         {"_id": user.id},
