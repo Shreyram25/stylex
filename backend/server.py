@@ -453,13 +453,17 @@ async def comment_on_post(post_id: str, comment: dict, authorization: Optional[s
 # =============================================================================
 
 @api_router.post("/wardrobe/items")
-async def add_wardrobe_item(item: WardrobeItem, authorization: Optional[str] = Header(None)):
+async def add_wardrobe_item(item_request: WardrobeItemRequest, authorization: Optional[str] = Header(None)):
     """Add item to wardrobe"""
     user = await get_current_user(authorization)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
     
-    item.user_id = user.id
+    # Create full item with user_id
+    item = WardrobeItem(
+        user_id=user.id,
+        **item_request.model_dump()
+    )
     item_dict = item.model_dump()
     await db.wardrobe_items.insert_one(item_dict)
     
