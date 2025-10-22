@@ -1,29 +1,183 @@
 diff --git a/backend/server.py b/backend/server.py
-index c3f2449..480dfb0 100644
+index 480dfb0..dde2aef 100644
 --- a/backend/server.py
 +++ b/backend/server.py
-@@ -463,7 +463,11 @@ async def suggest_outfit(authorization: Optional[str] = Header(None)):
-     wardrobe_desc = "\n".join([f"- {item['name']} ({item['category']}, {item['color']})" for item in items])
+@@ -57,6 +57,16 @@ class UserSession(BaseModel):
+     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+ 
+ # Marketplace Models
++class MarketplaceItemRequest(BaseModel):
++    title: str
++    description: str
++    price: float
++    item_type: str  # buy, rent, swap
++    category: str  # tops, bottoms, shoes, accessories, etc.
++    size: str
++    condition: str  # new, like-new, good, fair
++    images: List[str]  # base64 images, max 3
++
+ class MarketplaceItem(BaseModel):
+     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+     user_id: str
+@@ -74,6 +84,11 @@ class MarketplaceItem(BaseModel):
+     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+ 
+ # Outfit Feed Models
++class OutfitPostRequest(BaseModel):
++    caption: str
++    images: List[str]  # base64 images, max 3
++    tags: List[str] = []  # style tags for taste matching
++
+ class OutfitPost(BaseModel):
+     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+     user_id: str
+@@ -86,6 +101,12 @@ class OutfitPost(BaseModel):
+     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+ 
+ # Wardrobe Models
++class WardrobeItemRequest(BaseModel):
++    name: str
++    category: str  # tops, bottoms, shoes, accessories
++    color: str
++    image: str  # base64 image
++
+ class WardrobeItem(BaseModel):
+     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+     user_id: str
+@@ -236,13 +257,17 @@ async def logout(response: Response, session_token: Optional[str] = Cookie(None)
+ # =============================================================================
+ 
+ @api_router.post("/marketplace/items")
+-async def create_item(item: MarketplaceItem, authorization: Optional[str] = Header(None)):
++async def create_item(item_request: MarketplaceItemRequest, authorization: Optional[str] = Header(None)):
+     """Create a marketplace item"""
+     user = await get_current_user(authorization)
+     if not user:
+         raise HTTPException(status_code=401, detail="Not authenticated")
      
-     # Use Emergent LLM for suggestions
--    llm = LLM(api_key=EMERGENT_LLM_KEY, provider="openai", model="gpt-4o-mini")
-+    llm_chat = LlmChat(
-+        api_key=EMERGENT_LLM_KEY,
-+        session_id="wardrobe_suggestion",
-+        system_message="You are a fashion stylist helping users create trendy outfits from their wardrobe."
+-    item.user_id = user.id
++    # Create full item with user_id
++    item = MarketplaceItem(
++        user_id=user.id,
++        **item_request.model_dump()
 +    )
+     item_dict = item.model_dump()
+     await db.marketplace_items.insert_one(item_dict)
      
-     prompt = f"""Based on this wardrobe, suggest a stylish outfit combination:
+@@ -337,13 +362,17 @@ async def purchase_item(item_id: str, authorization: Optional[str] = Header(None
+ # =============================================================================
  
-@@ -471,7 +475,10 @@ async def suggest_outfit(authorization: Optional[str] = Header(None)):
+ @api_router.post("/feed/posts")
+-async def create_outfit_post(post: OutfitPost, authorization: Optional[str] = Header(None)):
++async def create_outfit_post(post_request: OutfitPostRequest, authorization: Optional[str] = Header(None)):
+     """Create an outfit post"""
+     user = await get_current_user(authorization)
+     if not user:
+         raise HTTPException(status_code=401, detail="Not authenticated")
+     
+-    post.user_id = user.id
++    # Create full post with user_id
++    post = OutfitPost(
++        user_id=user.id,
++        **post_request.model_dump()
++    )
+     post_dict = post.model_dump()
+     await db.outfit_posts.insert_one(post_dict)
+     
+@@ -424,13 +453,17 @@ async def comment_on_post(post_id: str, comment: dict, authorization: Optional[s
+ # =============================================================================
  
- Provide a brief, trendy outfit suggestion (2-3 sentences) that combines these items."""
+ @api_router.post("/wardrobe/items")
+-async def add_wardrobe_item(item: WardrobeItem, authorization: Optional[str] = Header(None)):
++async def add_wardrobe_item(item_request: WardrobeItemRequest, authorization: Optional[str] = Header(None)):
+     """Add item to wardrobe"""
+     user = await get_current_user(authorization)
+     if not user:
+         raise HTTPException(status_code=401, detail="Not authenticated")
      
--    response = llm.invoke(prompt)
-+    from emergentintegrations.llm.chat import UserMessage
-+    user_msg = UserMessage(text=prompt)
-+    llm_chat.chat([user_msg])
-+    response = llm_chat.messages[-1]["content"]
+-    item.user_id = user.id
++    # Create full item with user_id
++    item = WardrobeItem(
++        user_id=user.id,
++        **item_request.model_dump()
++    )
+     item_dict = item.model_dump()
+     await db.wardrobe_items.insert_one(item_dict)
      
-     return {
-         "suggestion": response,
+@@ -489,13 +522,18 @@ Provide a brief, trendy outfit suggestion (2-3 sentences) that combines these it
+ # Messaging Endpoints
+ # =============================================================================
+ 
++class ConversationRequest(BaseModel):
++    receiver_id: str
++
+ @api_router.post("/messages/conversations")
+-async def create_conversation(receiver_id: str, authorization: Optional[str] = Header(None)):
++async def create_conversation(request: ConversationRequest, authorization: Optional[str] = Header(None)):
+     """Create or get existing conversation"""
+     user = await get_current_user(authorization)
+     if not user:
+         raise HTTPException(status_code=401, detail="Not authenticated")
+     
++    receiver_id = request.receiver_id
++    
+     # Check if conversation exists
+     existing = await db.conversations.find_one({
+         "participants": {"$all": [user.id, receiver_id]}
+@@ -595,16 +633,19 @@ async def get_profile(user_id: str):
+         "posts_count": posts_count
+     }
+ 
++class ProfileUpdateRequest(BaseModel):
++    bio: Optional[str] = None
++
+ @api_router.put("/profile")
+-async def update_profile(bio: Optional[str] = None, authorization: Optional[str] = Header(None)):
++async def update_profile(request: ProfileUpdateRequest, authorization: Optional[str] = Header(None)):
+     """Update user profile"""
+     user = await get_current_user(authorization)
+     if not user:
+         raise HTTPException(status_code=401, detail="Not authenticated")
+     
+     update_data = {}
+-    if bio is not None:
+-        update_data["bio"] = bio
++    if request.bio is not None:
++        update_data["bio"] = request.bio
+     
+     await db.users.update_one(
+         {"_id": user.id},
+diff --git a/model.patch b/model.patch
+index 8ead9dc..b4c9bee 100644
+--- a/model.patch
++++ b/model.patch
+@@ -1,29 +0,0 @@
+-diff --git a/backend/server.py b/backend/server.py
+-index c3f2449..480dfb0 100644
+---- a/backend/server.py
+-+++ b/backend/server.py
+-@@ -463,7 +463,11 @@ async def suggest_outfit(authorization: Optional[str] = Header(None)):
+-     wardrobe_desc = "\n".join([f"- {item['name']} ({item['category']}, {item['color']})" for item in items])
+-     
+-     # Use Emergent LLM for suggestions
+--    llm = LLM(api_key=EMERGENT_LLM_KEY, provider="openai", model="gpt-4o-mini")
+-+    llm_chat = LlmChat(
+-+        api_key=EMERGENT_LLM_KEY,
+-+        session_id="wardrobe_suggestion",
+-+        system_message="You are a fashion stylist helping users create trendy outfits from their wardrobe."
+-+    )
+-     
+-     prompt = f"""Based on this wardrobe, suggest a stylish outfit combination:
+- 
+-@@ -471,7 +475,10 @@ async def suggest_outfit(authorization: Optional[str] = Header(None)):
+- 
+- Provide a brief, trendy outfit suggestion (2-3 sentences) that combines these items."""
+-     
+--    response = llm.invoke(prompt)
+-+    from emergentintegrations.llm.chat import UserMessage
+-+    user_msg = UserMessage(text=prompt)
+-+    llm_chat.chat([user_msg])
+-+    response = llm_chat.messages[-1]["content"]
+-     
+-     return {
+-         "suggestion": response,
