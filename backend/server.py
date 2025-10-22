@@ -101,6 +101,12 @@ class OutfitPost(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 # Wardrobe Models
+class WardrobeItemRequest(BaseModel):
+    name: str
+    category: str  # tops, bottoms, shoes, accessories
+    color: str
+    image: str  # base64 image
+
 class WardrobeItem(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     user_id: str
